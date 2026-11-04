@@ -57,6 +57,8 @@ def get_data_for_pdf(date, customer=None):
         'contain_frozen':False,
         'contain_lohi':False,
         'contain_other':False,
+        'subtotal_value': 0.0,
+        'vat_multiplier': 0.135,
     })
 
     for order in data:
@@ -66,7 +68,8 @@ def get_data_for_pdf(date, customer=None):
         price = float(price) if price is not None else 0.0
         weight = float(weight) if weight is not None else 0.0
         delivered = float(delivered) if delivered is not None else 0.0
-        vat_rate = "13.5%" if date >= VAT_RATE_CHANGE else "14%"
+        vat_multiplier = 0.135 if date >= VAT_RATE_CHANGE else 0.14
+        line_total = round(delivered * price, 2)
         date = date.strftime('%Y-%m-%d')
 
         if store not in store_dict:
@@ -83,15 +86,27 @@ def get_data_for_pdf(date, customer=None):
         store_dict[store]['order_detail'].append({
             'id': len(store_dict[store]['order_detail']) + 1,
             'product': product,
-            'weight': str(round(weight,2)),
-            'price': str(round(price,2)),
-            'vat_rate': vat_rate,
-            'delivered': str(round(delivered,2))
+            'weight': f"{round(weight, 2):.2f}",
+            'price': f"{round(price, 2):.2f}",
+            'delivered': f"{round(delivered, 2):.2f}",
+            'line_total': f"{line_total:.2f}",
         })
+        store_dict[store]['subtotal_value'] += line_total
+        store_dict[store]['vat_multiplier'] = vat_multiplier
         if 'Frozen' in product:
             store_dict[store]['contain_frozen'] = True
         elif 'Frozen' not in product and 'Lohi' in product:
             store_dict[store]['contain_lohi'] = True
         elif 'Lohi' not in product:
             store_dict[store]['contain_other'] = True
-    return list(store_dict.values())
+
+    notes = []
+    for store in store_dict.values():
+        subtotal = round(store.pop('subtotal_value'), 2)
+        taxes = round(subtotal * store.pop('vat_multiplier'), 2)
+        total = round(subtotal + taxes, 2)
+        store['subtotal'] = f"{subtotal:.2f}"
+        store['taxes'] = f"{taxes:.2f}"
+        store['total'] = f"{total:.2f}"
+        notes.append(store)
+    return notes
