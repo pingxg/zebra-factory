@@ -1,7 +1,12 @@
 from collections import defaultdict
+from datetime import date
+
 from sqlalchemy import func
+
 from ..models import Customer, Order, Weight, Product
 from .. import db
+
+VAT_RATE_CHANGE = date(2026, 1, 1)
 
 
 def get_data_for_pdf(date, customer=None):
@@ -61,6 +66,7 @@ def get_data_for_pdf(date, customer=None):
         price = float(price) if price is not None else 0.0
         weight = float(weight) if weight is not None else 0.0
         delivered = float(delivered) if delivered is not None else 0.0
+        vat_rate = "13.5%" if date >= VAT_RATE_CHANGE else "14%"
         date = date.strftime('%Y-%m-%d')
 
         if store not in store_dict:
@@ -79,6 +85,7 @@ def get_data_for_pdf(date, customer=None):
             'product': product,
             'weight': str(round(weight,2)),
             'price': str(round(price,2)),
+            'vat_rate': vat_rate,
             'delivered': str(round(delivered,2))
         })
         if 'Frozen' in product:
