@@ -162,21 +162,26 @@
             </tbody>
         </table>
 
-        <table align="right" style="font-size: 14px; margin-top: 12px;">
-            <tbody>
-                <tr>
-                    <th style="text-align: left; padding-right: 16px;">Subtotal</th>
-                    <td style="text-align: right;">{{ data.subtotal }} €</td>
-                </tr>
-                <tr>
-                    <th style="text-align: left; padding-right: 16px;">Taxes</th>
-                    <td style="text-align: right;">{{ data.taxes }} €</td>
-                </tr>
-                <tr>
-                    <th style="text-align: left; padding-right: 16px;">Total</th>
-                    <td style="text-align: right;">{{ data.total }} €</td>
-                </tr>
-            </tbody>
+        <table style="font-size: 14px;">
+            <tr>
+                <td width="62%"></td>
+                <td width="38%">
+                    <table width="100%">
+                        <tr>
+                            <td width="50%" style="text-align: left;">Subtotal</td>
+                            <td width="50%" style="text-align: right;">{{ data.subtotal }} €</td>
+                        </tr>
+                        <tr>
+                            <td width="50%" style="text-align: left;">Taxes</td>
+                            <td width="50%" style="text-align: right;">{{ data.taxes }} €</td>
+                        </tr>
+                        <tr>
+                            <td width="50%" style="text-align: left;">Total</td>
+                            <td width="50%" style="text-align: right;">{{ data.total }} €</td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
         </table>
 
         <br>
