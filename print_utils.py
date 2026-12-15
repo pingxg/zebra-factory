@@ -31,6 +31,8 @@ session = Session()
 
 FROZEN_LOHI_FILLET = "Frozen Lohi Fillet"
 FROZEN_LOHI_FILLET_SHELF_LIFE_DAYS = 60
+# Printed in the product field on two lines (\& is a ZPL line break inside ^FB)
+FROZEN_LOHI_FILLET_LABEL_NAME = "JÄÄDYTETTY LOHIFILEE /\\&FRYST LAXFILÉ (Salmo salar)"
 
 
 def print_zebra(zpl_data=None, printer_name=os.environ.get('ZEBRA_PRINTER_NAME')):
@@ -97,11 +99,10 @@ def pdf_render_print(order_id, file_type, folder_path="temp"):
         df['expiry_date_short'] = pd.to_datetime(df['expiry_date_short'])
         df['expiry_date_kuha'] = pd.to_datetime(df['expiry_date_kuha'])
 
-        # Frozen lohi fillet: frozen on the order date, best before +60 days (pp.kk.vvvv)
-        df['freeze_date_fillet'] = df['date'].dt.strftime("%d.%m.%Y")
-        df['expiry_date_fillet'] = (
+        # Frozen lohi fillet: best before = order date + 60 days
+        df['expiry_date_z_fillet'] = (
             df['date'] + pd.Timedelta(days=FROZEN_LOHI_FILLET_SHELF_LIFE_DAYS)
-        ).dt.strftime("%d.%m.%Y")
+        ).dt.strftime("%Y.%m.%d")
 
         df['date_z'] = df['date'].dt.strftime("%Y.%m.%d")
         df['date'] = df['date'].dt.strftime("%Y.%m.%d, %a")
@@ -581,33 +582,13 @@ def zebra_generator(df):
 
     ^XZ
     """
-    zpl_template_frozen_lohi_fillet = """
-    ^XA
-    ^CI28
 
-    ; FI 1430 EY
-    ^FO730,12^GFA,1200,1200,15,,:R01JFC,Q0NF8,P0PF8,O0IFEJ03IF8,N07FF8M0IF,M03FFP07FE,M0FFR07F8,L03F8S0FE,L0FET03F8,K03FV07E,K0FCV01F8,J01FX07C,J03EM07FC4M03E,J0F8M07FC4N0F8,I01EN06004N03C,I03CN06004N01E,I078N06004O0F,I0FO06004O078,001CO07F84O01C,0038O07F84P0E,0078O06004P0F,00FP06004P078,01EP06004P03C,01CP06004P01C,038P06004Q0E,038gK0E,07gL07,0FgL0780EgL038:1CN03801C1F00FN01C1CN07803C3FC1F8M01C1CN0F803C79C39CM01C1CM01F807C71E30EM01C38M03F80FC01C70EN0E38M03380FC01C70EN0E38M02381DC07870EN0E38N03819C07870EN0E38N03839C01E70EN0E38N03871C00E70EN0E:38N038IF00E70EN0E38N038IF70E70EN0E1CN03801C79E39CM01C1CN03801C3FC1F8M01C1CN03801C1F00FN01C1CgL01C0EgL038:0FgL07807gL07,038gK0E,038O07FEC02P0E,01CO07FC606O01C,01EO060030CO03C,00FO0600198O078,0078N0600198O0F,0038N06I0FP0E,001CN07FC06O01C,I0FN07FC06O078,I078M06I06O0F,I03CM06I06N01E,I01EM06I06N03C,J0F8L07FE06N0F8,J03EL07FE06M03E,J01FX07C,K0FCV01F8,K03FV07E,L0FET03F8,L03F8S0FE,M0FFR07F8,M03FFP07FE,N07FF8M0IF,O0IFEJ03IF8,P0PF8,Q0NF8,R01JFC,,^FS
-
-    ^FO20,16^A0N,32,22^FDJÄÄDYTETTY LOHIFILEE / FRYST LAXFILÉ^FS
-    ^FO20,56^A0N,22,12^FD(Salmo salar)^FS
-
-    ^FO20,100^A0N,22,12^FDLaji / Art: Lohi (Salmo salar) / Lax (Salmo salar)^FS
-    ^FO20,136^A0N,22,12^FDTuotantomenetelmä / Produktionsmetod: Kasvatettu / Odlad^FS
-    ^FO20,172^A0N,22,12^FDKasvatusmaa / Odlingsland: Norja / Norge^FS
-    ^FO20,208^A0N,22,12^FDNettopaino / Nettovikt: {delivered} kg^FS
-    ^FO20,244^A0N,22,12^FDJäädytetty / Fryst: {freeze_date}^FS
-    ^FO20,280^A0N,22,12^FDParasta ennen / Bäst före: {expiry_info}^FS
-    ^FO20,316^A0N,22,12^FDErätunnus / Partikod: {batch_number}^FS
-    ^FO20,352^A0N,22,12^FDSäilytys / Förvaring: Säilytettävä -18 °C:ssa tai kylmemmässä. /^FS
-    ^FO20,388^A0N,22,12^FDFörvaras vid -18 °C eller kallare.^FS
-    ^FO20,424^A0N,22,12^FDKäyttöohje / Anvisning: Ei saa pakastaa uudelleen sulatuksen jälkeen. /^FS
-    ^FO20,460^A0N,22,12^FDFår inte frysas på nytt efter upptining.^FS
-    ^FO20,496^A0N,22,12^FDValmistaja / Tillverkare: {company_display}^FS
-    ^FO20,532^A0N,22,12^FDOsoite / Adress: {company_address}^FS
-    ^FO20,568^A0N,22,12^FDPuh. / Tel. {company_phone}^FS
-
-    ^XZ
-    """
+    # Fresh lohi layout with a smaller, two-line product field for long product names
+    zpl_template_x110_y80_long_name = zpl_template_x110_y80.replace(
+        "^FO580,310^A0N,36,28^FD{product}^FS",
+        "^FO580,302^A0N,24,14^FB290,2,6,L^FD{product}^FS",
+    )
+    assert zpl_template_x110_y80_long_name != zpl_template_x110_y80
 
     df['priority'] = df.apply(
         lambda row: "" if row['hide_company_name'] == 1 else row['priority'].split(' ')[1],
@@ -627,14 +608,13 @@ def zebra_generator(df):
         product_key = "" if pd.isna(row.get('product_key')) else str(row['product_key'])
         subtitle_fi = ""
         subtitle_sv = ""
-        freeze_date = ""
         product_names = {product_text.strip(), product_key.strip()}
         if FROZEN_LOHI_FILLET in product_names:
-            template = zpl_template_frozen_lohi_fillet
+            # Same layout as fresh lohi; only name, temperature and expiry differ
+            template = zpl_template_x110_y80_long_name
             temperature_info = "<-18°C"
-            freeze_date = row['freeze_date_fillet']
-            expiry_info = row['expiry_date_fillet']
-            product_name = FROZEN_LOHI_FILLET
+            expiry_info = row['expiry_date_z_fillet']
+            product_name = FROZEN_LOHI_FILLET_LABEL_NAME
         elif "Gutted Kuha" in product_names:
             template = zpl_template_gutted_kuha
             temperature_info = "0-2 °C"
@@ -690,7 +670,6 @@ def zebra_generator(df):
             company_phone=row['company_phone'],
             subtitle_fi=subtitle_fi,
             subtitle_sv=subtitle_sv,
-            freeze_date=freeze_date,
         )
         zpl_labels.append(zpl_label)
     return zpl_labels
