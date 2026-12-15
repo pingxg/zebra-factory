@@ -1,5 +1,6 @@
 import os
 from flask import Flask
+from werkzeug.middleware.proxy_fix import ProxyFix
 from dotenv import load_dotenv
 from .config import Config
 from .extensions import db, login_manager, socketio, toastr
@@ -33,6 +34,10 @@ def create_app() -> Flask:
 
     app = Flask(__name__, template_folder='templates', static_folder='static')
     app.config.from_object(Config)
+
+    # Behind Render/Cloudflare TLS is terminated at the proxy; trust its
+    # X-Forwarded-* headers so redirects and external URLs use https.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
     # Initialize extensions
     db.init_app(app)
