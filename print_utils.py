@@ -490,7 +490,7 @@ def zebra_generator(df):
     ^FO30,40^A0N,26,26^FDValmistaja / Tillverkare^FS
     ^FO30,80^A0N,34,34^FD{company_display}^FS
     ^FO30,130^A0N,26,26^FDY-tunnus: 3559618-2^FS
-    ^FO30,160^A0N,26,23^FDOsoite:D{company_address}^FS
+    ^FO30,160^A0N,26,23^FDOsoite: {company_address}^FS
     ^FO30,190^A0N,26,26^FDPuh. / Tel. {company_phone}^FS
 
     ; **批次号**
