@@ -7,9 +7,6 @@ from PIL import Image
 import shutil
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
-import hashlib
-import random
-import string
 import pandas as pd
 from dotenv import load_dotenv
 
@@ -30,6 +27,10 @@ DATABASE_URL = f"mysql://{os.environ.get('DB_USER')}:{os.environ.get('DB_PASSWOR
 engine = create_engine(DATABASE_URL)
 Session = sessionmaker(bind=engine)
 session = Session()
+
+
+FROZEN_LOHI_FILLET = "Frozen Lohi Fillet"
+FROZEN_LOHI_FILLET_SHELF_LIFE_DAYS = 60
 
 
 def print_zebra(zpl_data=None, printer_name=os.environ.get('ZEBRA_PRINTER_NAME')):
@@ -60,12 +61,13 @@ def pdf_render_print(order_id, file_type, folder_path="temp"):
                 c.company AS customer,
                 c.phone AS phone,
                 o.date, 
+                o.product AS product_key,
                 p.display_name AS product,
                 p.note AS product_note,
                 COALESCE(o.price * CASE WHEN o.date >= '2026-01-01' THEN 1.135 ELSE 1.14 END, 0) AS price, 
                 o.quantity AS weight, 
                 w.quantity AS delivered,
-                w.batch_number,
+                w.batch_number AS batch_number,
                 c.priority,
                 COUNT(*) OVER () AS box_count,
                 c.hide_company_name
@@ -86,10 +88,19 @@ def pdf_render_print(order_id, file_type, folder_path="temp"):
         df = pd.DataFrame(result.fetchall(), columns=result.keys())
         df['expiry_date_fresh'] = df['date'] + pd.Timedelta(days=6)
         df['expiry_date_frozen'] = df['date'] + pd.Timedelta(days=180)
+        df['expiry_date_short'] = df['date'] + pd.Timedelta(days=1)
+        df['expiry_date_kuha'] = df['date'] + pd.Timedelta(days=7)
 
         df['date'] = pd.to_datetime(df['date'])
         df['expiry_date_fresh'] = pd.to_datetime(df['expiry_date_fresh'])
         df['expiry_date_frozen'] = pd.to_datetime(df['expiry_date_frozen'])
+        df['expiry_date_short'] = pd.to_datetime(df['expiry_date_short'])
+        df['expiry_date_kuha'] = pd.to_datetime(df['expiry_date_kuha'])
+
+        # Frozen lohi fillet: best before = order date + 60 days
+        df['expiry_date_z_fillet'] = (
+            df['date'] + pd.Timedelta(days=FROZEN_LOHI_FILLET_SHELF_LIFE_DAYS)
+        ).dt.strftime("%Y.%m.%d")
 
         df['date_z'] = df['date'].dt.strftime("%Y.%m.%d")
         df['date'] = df['date'].dt.strftime("%Y.%m.%d, %a")
@@ -102,6 +113,16 @@ def pdf_render_print(order_id, file_type, folder_path="temp"):
         df['expiry_date_z_frozen'] = df['expiry_date_frozen'].dt.strftime(
             "%Y.%m.%d")
         df['expiry_date_frozen'] = df['expiry_date_frozen'].dt.strftime(
+            "%Y.%m.%d, %a")
+
+        df['expiry_date_z_short'] = df['expiry_date_short'].dt.strftime(
+            "%Y.%m.%d")
+        df['expiry_date_short'] = df['expiry_date_short'].dt.strftime(
+            "%Y.%m.%d, %a")
+
+        df['expiry_date_z_kuha'] = df['expiry_date_kuha'].dt.strftime(
+            "%Y.%m.%d")
+        df['expiry_date_kuha'] = df['expiry_date_kuha'].dt.strftime(
             "%Y.%m.%d, %a")
 
         delivery_note_data = {}
@@ -390,15 +411,15 @@ def zebra_generator(df):
     ; 设置 UTF-8 编码
     ^CI28
 
-    ; 生产商标识图案（稍微上移）
-    ^FO260,80^GFA,1387,1387,19,,::::::::::S03MFC,:Q01FFM0FF8,P01F8O01F8,P0FCQ03F,O07CS03E,N07CU01F,M03CW01C,M0FM01F2O07,L018M0102O01C,L07N0102P06,K018N0102P018,K06O01F2Q06,K0EO01F2Q03,J018O0102Q018,J03P0102R0C,J06P0102R02,J0CP0102R01,I018gK018,I03gM0C,:I06gM06,I04gM02,I04O03018783CP03,I04O070188C46P03,I04O0502804C6P03,I04O010480I4P03,I04O010880838P03,I04O01188183CP03,I04O0110830C6P03,I04O011FC6082P02,I02O01008C0C6P06,I03O07C08FC7CP0C,I018gL08,I018gK018,J0CgK01,J06gK06,J03P07E84Q0C,J01CO04084P018,K0EO04084P03,K03O04048P0E,K01CN07878O038,L038M0403P0C,M0CM0403O038,M078L0403O0E,M01CL0403N078,N03EK07C3M07E,O03FS07E,P03EQ07E,Q07FO0FE,R07FEK03FE,T07KFE,,:::::::::^FS
-
+    ; 生产商标识图案（FI 1430 EY）
+    ^FO270,80^GFA,1200,1200,15,,:R01JFC,Q0NF8,P0PF8,O0IFEJ03IF8,N07FF8M0IF,M03FFP07FE,M0FFR07F8,L03F8S0FE,L0FET03F8,K03FV07E,K0FCV01F8,J01FX07C,J03EM07FC4M03E,J0F8M07FC4N0F8,I01EN06004N03C,I03CN06004N01E,I078N06004O0F,I0FO06004O078,001CO07F84O01C,0038O07F84P0E,0078O06004P0F,00FP06004P078,01EP06004P03C,01CP06004P01C,038P06004Q0E,038gK0E,07gL07,0FgL0780EgL038:1CN03801C1F00FN01C1CN07803C3FC1F8M01C1CN0F803C79C39CM01C1CM01F807C71E30EM01C38M03F80FC01C70EN0E38M03380FC01C70EN0E38M02381DC07870EN0E38N03819C07870EN0E38N03839C01E70EN0E38N03871C00E70EN0E:38N038IF00E70EN0E38N038IF70E70EN0E1CN03801C79E39CM01C1CN03801C3FC1F8M01C1CN03801C1F00FN01C1CgL01C0EgL038:0FgL07807gL07,038gK0E,038O07FEC02P0E,01CO07FC606O01C,01EO060030CO03C,00FO0600198O078,0078N0600198O0F,0038N06I0FP0E,001CN07FC06O01C,I0FN07FC06O078,I078M06I06O0F,I03CM06I06N01E,I01EM06I06N03C,J0F8L07FE06N0F8,J03EL07FE06M03E,J01FX07C,K0FCV01F8,K03FV07E,L0FET03F8,L03F8S0FE,M0FFR07F8,M03FFP07FE,N07FF8M0IF,O0IFEJ03IF8,P0PF8,Q0NF8,R01JFC,,^FS
+    
     ; **生产商信息（间距增大）**
     ^FO30,90^A0N,24,24^FDValmistaja / Tillverkare^FS
     ^FO30,120^A0N,30,30^FD{company_display}^FS
-    ^FO30,160^A0N,24,24^FDY-tunnus: 2938534-6^FS
-    ^FO30,190^A0N,24,24^FDOsoite: {company_address}^FS
-    ^FO30,220^A0N,24,24^FDPuh: {company_phone}^FS
+    ^FO30,160^A0N,24,24^FDY-tunnus: 3559618-2^FS
+    ^FO30,190^A0N,24,18^FDOsoite: {company_address}^FS
+    ^FO30,220^A0N,24,24^FDPuh. / Tel. {company_phone}^FS
 
     ; **批次号**
     ^FO400,90^A0N,24,20^FDEränumero / Batchnummer^FS
@@ -461,12 +482,15 @@ def zebra_generator(df):
     ; 设置 UTF-8 编码
     ^CI28
 
+    ; 生产商标识图案（FI 1430 EY）
+    ^FO730,70^GFA,1200,1200,15,,:R01JFC,Q0NF8,P0PF8,O0IFEJ03IF8,N07FF8M0IF,M03FFP07FE,M0FFR07F8,L03F8S0FE,L0FET03F8,K03FV07E,K0FCV01F8,J01FX07C,J03EM07FC4M03E,J0F8M07FC4N0F8,I01EN06004N03C,I03CN06004N01E,I078N06004O0F,I0FO06004O078,001CO07F84O01C,0038O07F84P0E,0078O06004P0F,00FP06004P078,01EP06004P03C,01CP06004P01C,038P06004Q0E,038gK0E,07gL07,0FgL0780EgL038:1CN03801C1F00FN01C1CN07803C3FC1F8M01C1CN0F803C79C39CM01C1CM01F807C71E30EM01C38M03F80FC01C70EN0E38M03380FC01C70EN0E38M02381DC07870EN0E38N03819C07870EN0E38N03839C01E70EN0E38N03871C00E70EN0E:38N038IF00E70EN0E38N038IF70E70EN0E1CN03801C79E39CM01C1CN03801C3FC1F8M01C1CN03801C1F00FN01C1CgL01C0EgL038:0FgL07807gL07,038gK0E,038O07FEC02P0E,01CO07FC606O01C,01EO060030CO03C,00FO0600198O078,0078N0600198O0F,0038N06I0FP0E,001CN07FC06O01C,I0FN07FC06O078,I078M06I06O0F,I03CM06I06N01E,I01EM06I06N03C,J0F8L07FE06N0F8,J03EL07FE06M03E,J01FX07C,K0FCV01F8,K03FV07E,L0FET03F8,L03F8S0FE,M0FFR07F8,M03FFP07FE,N07FF8M0IF,O0IFEJ03IF8,P0PF8,Q0NF8,R01JFC,,^FS    
+
     ; **生产商信息**
     ^FO30,40^A0N,26,26^FDValmistaja / Tillverkare^FS
     ^FO30,80^A0N,34,34^FD{company_display}^FS
     ^FO30,130^A0N,26,26^FDY-tunnus: 3559618-2^FS
-    ^FO30,160^A0N,26,23^FDOsoite:D{company_address}^FS
-    ^FO30,190^A0N,26,26^FDPuh: D{company_phone}^FS
+    ^FO30,160^A0N,26,23^FDOsoite: {company_address}^FS
+    ^FO30,190^A0N,26,26^FDPuh. / Tel. {company_phone}^FS
 
     ; **批次号**
     ^FO400,40^A0N,26,26^FDEränumero / Batchnummer^FS
@@ -503,30 +527,151 @@ def zebra_generator(df):
     ^XZ
 
     """
-    df['priority'] = df.apply(lambda row: "" if row['hide_company_name']
-                              == 1 else row['priority'].split(' ')[1], axis=1)
+
+    zpl_template_gutted_kuha = """
+    ^XA
+    ^CI28
+
+    ; FI 1430 EY
+    ^FO740,16^GFA,1200,1200,15,,:R01JFC,Q0NF8,P0PF8,O0IFEJ03IF8,N07FF8M0IF,M03FFP07FE,M0FFR07F8,L03F8S0FE,L0FET03F8,K03FV07E,K0FCV01F8,J01FX07C,J03EM07FC4M03E,J0F8M07FC4N0F8,I01EN06004N03C,I03CN06004N01E,I078N06004O0F,I0FO06004O078,001CO07F84O01C,0038O07F84P0E,0078O06004P0F,00FP06004P078,01EP06004P03C,01CP06004P01C,038P06004Q0E,038gK0E,07gL07,0FgL0780EgL038:1CN03801C1F00FN01C1CN07803C3FC1F8M01C1CN0F803C79C39CM01C1CM01F807C71E30EM01C38M03F80FC01C70EN0E38M03380FC01C70EN0E38M02381DC07870EN0E38N03819C07870EN0E38N03839C01E70EN0E38N03871C00E70EN0E:38N038IF00E70EN0E38N038IF70E70EN0E1CN03801C79E39CM01C1CN03801C3FC1F8M01C1CN03801C1F00FN01C1CgL01C0EgL038:0FgL07807gL07,038gK0E,038O07FEC02P0E,01CO07FC606O01C,01EO060030CO03C,00FO0600198O078,0078N0600198O0F,0038N06I0FP0E,001CN07FC06O01C,I0FN07FC06O078,I078M06I06O0F,I03CM06I06N01E,I01EM06I06N03C,J0F8L07FE06N0F8,J03EL07FE06M03E,J01FX07C,K0FCV01F8,K03FV07E,L0FET03F8,L03F8S0FE,M0FFR07F8,M03FFP07FE,N07FF8M0IF,O0IFEJ03IF8,P0PF8,Q0NF8,R01JFC,,^FS
+
+    ^FO30,20^A0N,40,32^FDKUHA / GÖS (Sander lucioperca)^FS
+    ^FO30,68^A0N,24,20^FDTuore, kokonainen ja perattu kala /^FS
+    ^FO30,96^A0N,24,20^FDFärsk, hel och rensad fisk^FS
+    ^FO30,128^GB850,2,2^FS
+
+    ^FO30,140^A0N,24,20^FDLaji / Art^FS
+    ^FO30,166^A0N,30,24^FDKuha (Sander lucioperca) / Gös (Sander lucioperca)^FS
+    ^FO30,206^A0N,24,20^FDTuotantomenetelmä / Produktionsmetod^FS
+    ^FO30,232^A0N,30,24^FDPyydetty makeasta vedestä / Fångad i sötvatten^FS
+    ^FO30,272^A0N,24,20^FDPyyntialue / Fångstområde^FS
+    ^FO30,298^A0N,30,24^FDPeipsijärvi, Viro / Peipussjön, Estland^FS
+    ^FO460,272^A0N,24,20^FDPyyntiväline / Fiskeredskap^FS
+    ^FO460,298^A0N,30,24^FDMerrat ja rysät / Tinor och fällor^FS
+    ^FO30,340^GB850,2,2^FS
+
+    ^FO30,352^A0N,24,20^FDSäilytys / Förvaring^FS
+    ^FO30,378^A0N,30,24^FDSäilytä 0-2 °C / Förvaras vid 0-2 °C^FS
+    ^FO460,352^A0N,24,20^FDViimeinen käyttöpäivä / Sista förbrukningsdag^FS
+    ^FO460,378^A0N,30,24^FD{expiry_info}^FS
+    ^FO30,418^A0N,24,20^FDNettopaino / Nettovikt^FS
+    ^FO30,444^A0N,30,24^FD{delivered} kg^FS
+    ^FO460,418^A0N,24,20^FDErätunnus / Partikod^FS
+    ^FO460,444^A0N,30,24^FD{batch_number}^FS
+
+    ^FO30,486^GB850,2,2^FS
+    ^FO30,498^A0N,24,20^FDPakkaaja / Förpackare^FS
+    ^FO30,524^A0N,30,30^FD{company_display}^FS
+    ^FO30,562^A0N,24,18^FDOsoite / Adress: {company_address}^FS
+    ^FO30,590^A0N,24,24^FDPuh. / Tel. {company_phone}^FS
+
+    ^XZ
+    """
+
+    zpl_template_lohi_part = """
+    ^XA
+    ^CI28
+
+    ; FI 1430 EY
+    ^FO740,16^GFA,1200,1200,15,,:R01JFC,Q0NF8,P0PF8,O0IFEJ03IF8,N07FF8M0IF,M03FFP07FE,M0FFR07F8,L03F8S0FE,L0FET03F8,K03FV07E,K0FCV01F8,J01FX07C,J03EM07FC4M03E,J0F8M07FC4N0F8,I01EN06004N03C,I03CN06004N01E,I078N06004O0F,I0FO06004O078,001CO07F84O01C,0038O07F84P0E,0078O06004P0F,00FP06004P078,01EP06004P03C,01CP06004P01C,038P06004Q0E,038gK0E,07gL07,0FgL0780EgL038:1CN03801C1F00FN01C1CN07803C3FC1F8M01C1CN0F803C79C39CM01C1CM01F807C71E30EM01C38M03F80FC01C70EN0E38M03380FC01C70EN0E38M02381DC07870EN0E38N03819C07870EN0E38N03839C01E70EN0E38N03871C00E70EN0E:38N038IF00E70EN0E38N038IF70E70EN0E1CN03801C79E39CM01C1CN03801C3FC1F8M01C1CN03801C1F00FN01C1CgL01C0EgL038:0FgL07807gL07,038gK0E,038O07FEC02P0E,01CO07FC606O01C,01EO060030CO03C,00FO0600198O078,0078N0600198O0F,0038N06I0FP0E,001CN07FC06O01C,I0FN07FC06O078,I078M06I06O0F,I03CM06I06N01E,I01EM06I06N03C,J0F8L07FE06N0F8,J03EL07FE06M03E,J01FX07C,K0FCV01F8,K03FV07E,L0FET03F8,L03F8S0FE,M0FFR07F8,M03FFP07FE,N07FF8M0IF,O0IFEJ03IF8,P0PF8,Q0NF8,R01JFC,,^FS
+
+    ^FO30,20^A0N,40,32^FDLOHI / LAX (Salmo salar)^FS
+    ^FO30,68^A0N,24,20^FD{subtitle_fi}^FS
+    ^FO30,96^A0N,24,20^FD{subtitle_sv}^FS
+    ^FO30,128^GB850,2,2^FS
+
+    ^FO30,140^A0N,24,20^FDLaji / Art^FS
+    ^FO30,166^A0N,30,24^FDLohi (Salmo salar) / Lax (Salmo salar)^FS
+    ^FO460,140^A0N,24,20^FDTuotantomenetelmä / Produktionsmetod^FS
+    ^FO460,166^A0N,30,24^FDKasvatettu / Odlad^FS
+    ^FO30,206^A0N,24,20^FDKasvatusmaa / Odlingsland^FS
+    ^FO30,232^A0N,30,24^FDNorja / Norge^FS
+    ^FO460,206^A0N,24,20^FDNettopaino / Nettovikt^FS
+    ^FO460,232^A0N,30,24^FD{delivered} kg^FS
+    ^FO30,274^GB850,2,2^FS
+
+    ^FO30,286^A0N,24,20^FDSäilytys / Förvaring^FS
+    ^FO30,312^A0N,30,24^FDSäilytä 0-2 °C / Förvaras vid 0-2 °C^FS
+    ^FO460,286^A0N,24,20^FDViimeinen käyttöpäivä / Sista förbrukningsdag^FS
+    ^FO460,312^A0N,30,24^FD{expiry_info}^FS
+    ^FO30,352^A0N,24,20^FDKäyttöohje / Bruksanvisning^FS
+    ^FO30,378^A0N,30,24^FDKypsennä huolellisesti ennen käyttöä / Tillaga ordentligt före förtäring^FS
+    ^FO30,418^A0N,24,20^FDErätunnus / Partikod^FS
+    ^FO30,444^A0N,30,24^FD{batch_number}^FS
+
+    ^FO30,486^GB850,2,2^FS
+    ^FO30,498^A0N,24,20^FDValmistaja / Tillverkare^FS
+    ^FO30,524^A0N,30,30^FD{company_display}^FS
+    ^FO30,562^A0N,24,18^FDOsoite / Adress: {company_address}^FS
+    ^FO30,590^A0N,24,24^FDPuh. / Tel. {company_phone}^FS
+
+    ^XZ
+    """
+
+    df['priority'] = df.apply(
+        lambda row: "" if row['hide_company_name'] == 1 else row['priority'].split(' ')[1],
+        axis=1
+    )
 
     df['company_display'] = df['hide_company_name'].apply(
-        lambda x: "" if x == 1 else "Maku Pro Oy")
+        lambda x: "" if x == 1 else "Maku Pro Oy"
+    )
     df['company_address'] = df['hide_company_name'].apply(
-        lambda x: "Maalarinkuja 2, 06150 Porvoo" if x == 1 else "Nihtisillantie 3B, 02630 Espoo")
-    df['company_phone'] = df['hide_company_name'].apply(
-        lambda x: "+358 319 521 9900" if x == 1 else "+358 45 7831 9456")
+        lambda x: "Maalarinkuja 2, 06150 Porvoo" if x == 1 else "Juvan Teollisuuskatu 30, 02920 Espoo"
+    )
+    df['company_phone'] = "+358 4578319456"
     zpl_labels = []
     for _, row in df.iterrows():
-        if 'Frozen' in row['product']:
+        product_text = "" if pd.isna(row['product']) else str(row['product'])
+        product_key = "" if pd.isna(row.get('product_key')) else str(row['product_key'])
+        subtitle_fi = ""
+        subtitle_sv = ""
+        product_names = {product_text.strip(), product_key.strip()}
+        if FROZEN_LOHI_FILLET in product_names:
+            # Same layout as fresh lohi; only name, temperature and expiry differ
+            template = zpl_template_x110_y80
+            temperature_info = "<-18°C"
+            expiry_info = row['expiry_date_z_fillet']
+            product_name = FROZEN_LOHI_FILLET
+        elif "Gutted Kuha" in product_names:
+            template = zpl_template_gutted_kuha
+            temperature_info = "0-2 °C"
+            expiry_info = f"{row['expiry_date_z_kuha']}"
+            product_name = "Gutted Kuha"
+        elif "Lohi Bones" in product_text or "Lohi Bones" in product_key:
+            template = zpl_template_lohi_part
+            temperature_info = "0-2 °C"
+            expiry_info = f"{row['expiry_date_z_short']}"
+            product_name = "Lohi Bones"
+            subtitle_fi = "Tuoreet lohenrangat elintarvikekäyttöön/"
+            subtitle_sv = "Färska laxryggben för livsmedelsbruk"
+        elif "Lohi Head" in product_text or "Lohi Head" in product_key:
+            template = zpl_template_lohi_part
+            temperature_info = "0-2 °C"
+            expiry_info = f"{row['expiry_date_z_short']}"
+            product_name = "Lohi Head"
+            subtitle_fi = "Tuoreet lohenpäät elintarvikekäyttöön/"
+            subtitle_sv = "Färska laxhuvuden för livsmedelsbruk"
+        elif 'Frozen' in row['product']:
             temperature_info = "<-18°C"
             expiry_info = f"{row['expiry_date_z_frozen']}"
             product_name = f"{row['product'].replace('Lohi ', '')}"
-        elif 'Frozen' not in row['product']:
+            if row['product'] == "Frozen Lohi By-product":
+                template = zpl_template_x110_y80_bp
+            else:
+                template = zpl_template_x110_y80
+        else:
             temperature_info = "0°C - +2°C"
             expiry_info = f"{row['date_z']}-{row['expiry_date_z_fresh']}"
             product_name = f"{row['product']}"
-
-        if row['product'] == "Frozen Lohi By-product":
-            template = zpl_template_x110_y80_bp
-        else:
             template = zpl_template_x110_y80
+
+        raw_batch_number = row.get('batch_number')
+        if pd.notna(raw_batch_number) and str(raw_batch_number).strip() not in ("", "0", "None", "nan"):
+            label_batch_number = str(raw_batch_number).strip().upper()
+        else:
+            label_batch_number = row['date_z'].replace(".", "")
+
         zpl_label = template.format(
             order_id=row['order_id'],
             store=row['store'],
@@ -535,12 +680,14 @@ def zebra_generator(df):
             delivered=row['delivered'],
             temperature_info=temperature_info,
             expiry_info=expiry_info,
-            batch_number=row['batch_number'] if pd.notna(row['batch_number']) and row['batch_number'] != '' else row['date_z'].replace(".", ""),
+            batch_number=label_batch_number,
             priority=row['priority'],
             box_count=row['box_count'],
             company_display=row['company_display'],
             company_address=row['company_address'],
-            company_phone=row['company_phone']
+            company_phone=row['company_phone'],
+            subtitle_fi=subtitle_fi,
+            subtitle_sv=subtitle_sv,
         )
         zpl_labels.append(zpl_label)
     return zpl_labels

@@ -1,5 +1,6 @@
 import os
 from flask import Flask
+from werkzeug.middleware.proxy_fix import ProxyFix
 from dotenv import load_dotenv
 from .config import Config
 from .extensions import db, login_manager, socketio, toastr
@@ -12,6 +13,7 @@ from .blueprints.deliverynote import deliverynote_bp
 from .blueprints.customer import customer_bp
 from .blueprints.product import product_bp
 from .blueprints.print import print_bp
+from .blueprints.traceability import traceability_bp
 from .blueprints.error_handling import error_handling_bp
 
 
@@ -32,6 +34,10 @@ def create_app() -> Flask:
 
     app = Flask(__name__, template_folder='templates', static_folder='static')
     app.config.from_object(Config)
+
+    # Behind Render/Cloudflare TLS is terminated at the proxy; trust its
+    # X-Forwarded-* headers so redirects and external URLs use https.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
     # Initialize extensions
     db.init_app(app)
@@ -64,6 +70,7 @@ def create_app() -> Flask:
     app.register_blueprint(deliverynote_bp, url_prefix='/deliverynote')
     app.register_blueprint(customer_bp, url_prefix='/customer')
     app.register_blueprint(product_bp, url_prefix='/product')
+    app.register_blueprint(traceability_bp, url_prefix='/traceability')
     
 
 

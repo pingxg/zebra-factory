@@ -8,7 +8,7 @@
 
 {% block body %}
 <div class="pt-16 flex flex-col p-2">
-    <form action="/order" method="get"
+    <form action="{{ url_for('order.order') }}" method="get"
         class="sticky mb-4 p-2 bg-gradient-to-r from-gray-100 to-gray-200 rounded-lg shadow-md">
         <div class="mb-2 flex text-center items-center">
             <input type="week" id="date-range" name="week" value="{{ week_str }}"
