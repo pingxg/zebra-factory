@@ -31,8 +31,6 @@ session = Session()
 
 FROZEN_LOHI_FILLET = "Frozen Lohi Fillet"
 FROZEN_LOHI_FILLET_SHELF_LIFE_DAYS = 60
-# Printed in the product field on two lines (\& is a ZPL line break inside ^FB)
-FROZEN_LOHI_FILLET_LABEL_NAME = "JÄÄDYTETTY LOHIFILEE /\\&FRYST LAXFILÉ (Salmo salar)"
 
 
 def print_zebra(zpl_data=None, printer_name=os.environ.get('ZEBRA_PRINTER_NAME')):
@@ -583,13 +581,6 @@ def zebra_generator(df):
     ^XZ
     """
 
-    # Fresh lohi layout with a smaller, two-line product field for long product names
-    zpl_template_x110_y80_long_name = zpl_template_x110_y80.replace(
-        "^FO580,310^A0N,36,28^FD{product}^FS",
-        "^FO580,302^A0N,24,14^FB290,2,6,L^FD{product}^FS",
-    )
-    assert zpl_template_x110_y80_long_name != zpl_template_x110_y80
-
     df['priority'] = df.apply(
         lambda row: "" if row['hide_company_name'] == 1 else row['priority'].split(' ')[1],
         axis=1
@@ -611,10 +602,10 @@ def zebra_generator(df):
         product_names = {product_text.strip(), product_key.strip()}
         if FROZEN_LOHI_FILLET in product_names:
             # Same layout as fresh lohi; only name, temperature and expiry differ
-            template = zpl_template_x110_y80_long_name
+            template = zpl_template_x110_y80
             temperature_info = "<-18°C"
             expiry_info = row['expiry_date_z_fillet']
-            product_name = FROZEN_LOHI_FILLET_LABEL_NAME
+            product_name = FROZEN_LOHI_FILLET
         elif "Gutted Kuha" in product_names:
             template = zpl_template_gutted_kuha
             temperature_info = "0-2 °C"
