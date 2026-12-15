@@ -410,7 +410,7 @@ def zebra_generator(df):
     ^FO30,120^A0N,30,30^FD{company_display}^FS
     ^FO30,160^A0N,24,24^FDY-tunnus: 3559618-2^FS
     ^FO30,190^A0N,24,18^FDOsoite: {company_address}^FS
-    ^FO30,220^A0N,24,24^FDPuh: {company_phone}^FS
+    ^FO30,220^A0N,24,24^FDPuh. / Tel. {company_phone}^FS
 
     ; **批次号**
     ^FO400,90^A0N,24,20^FDEränumero / Batchnummer^FS
@@ -481,7 +481,7 @@ def zebra_generator(df):
     ^FO30,80^A0N,34,34^FD{company_display}^FS
     ^FO30,130^A0N,26,26^FDY-tunnus: 3559618-2^FS
     ^FO30,160^A0N,26,23^FDOsoite:D{company_address}^FS
-    ^FO30,190^A0N,26,26^FDPuh: {company_phone}^FS
+    ^FO30,190^A0N,26,26^FDPuh. / Tel. {company_phone}^FS
 
     ; **批次号**
     ^FO400,40^A0N,26,26^FDEränumero / Batchnummer^FS
@@ -582,7 +582,7 @@ def zebra_generator(df):
     df['company_address'] = df['hide_company_name'].apply(
         lambda x: "Maalarinkuja 2, 06150 Porvoo" if x == 1 else "Juvan Teollisuuskatu 30, 02920 Espoo"
     )
-    df['company_phone'] = "04578319456"
+    df['company_phone'] = "+358 4578319456"
     zpl_labels = []
     for _, row in df.iterrows():
         product_text = "" if pd.isna(row['product']) else str(row['product'])
