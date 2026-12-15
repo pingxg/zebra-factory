@@ -93,7 +93,9 @@ def get_data_for_pdf(date, customer=None):
         })
         store_dict[store]['subtotal_value'] += line_total
         store_dict[store]['vat_multiplier'] = vat_multiplier
-        if 'Frozen' in product:
+        if product == 'Frozen Lohi Fillet':
+            store_dict[store]['contain_frozen_fillet'] = True
+        elif 'Frozen' in product:
             store_dict[store]['contain_frozen'] = True
         elif 'Frozen' not in product and 'Lohi' in product:
             store_dict[store]['contain_lohi'] = True

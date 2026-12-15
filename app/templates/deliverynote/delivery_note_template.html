@@ -207,7 +207,14 @@
                 </tr>
                 {% endif %}
 
-                {% if data.contain_lohi or data.contain_frozen %}
+                {% if data.contain_frozen_fillet %}
+                <tr>
+                    <th style="text-align: left;">Best before (+60d, frozen lohi fillet)</th>
+                    <td>{{ data.date | add_days(60) }}</td>
+                </tr>
+                {% endif %}
+
+                {% if data.contain_lohi or data.contain_frozen or data.contain_frozen_fillet %}
                 <tr>
                     <th style="text-align: left;">Country of origin (lohi)</th>
                     <td>Salmo Salar Viljelty Norjassa</td>
